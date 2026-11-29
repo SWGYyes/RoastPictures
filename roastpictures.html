@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🍢 图片烧烤摊</title>
+<style>
+  :root{ --text:#f5e6dc; --accent:#ff8a3d; }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;min-height:100vh;
+    background:radial-gradient(circle at 50% 0%, #2a1610, #0a0605 70%);
+    color:var(--text);
+    font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex;justify-content:center;padding:24px 16px 60px;
+  }
+  .app{width:100%;max-width:420px;text-align:center;}
+  h1{font-size:23px;margin:8px 0 4px;letter-spacing:.5px;}
+  .sub{color:#b99a8a;font-size:13px;margin:0 0 22px;}
+
+  .drop{
+    border:2px dashed #5a3524;border-radius:16px;
+    padding:48px 20px;cursor:pointer;transition:.2s;
+    background:rgba(255,120,50,.04);
+  }
+  .drop:hover,.drop.over{border-color:var(--accent);background:rgba(255,120,50,.10);}
+  .drop .big{font-size:46px;line-height:1;}
+  .drop p{margin:12px 0 0;color:#c9a795;font-size:14px;}
+  .drop .hint{margin-top:6px;font-size:12px;color:#8f6f5f;}
+
+  .hidden{display:none;}
+  canvas{
+    width:100%;height:auto;display:block;border-radius:14px;
+    box-shadow:0 18px 44px rgba(0,0,0,.55);
+    background-color: #14100d;
+    background-image:
+      linear-gradient(45deg, #1c1613 25%, transparent 25%),
+      linear-gradient(-45deg, #1c1613 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1c1613 75%),
+      linear-gradient(-45deg, transparent 75%, #1c1613 75%);
+    background-size: 24px 24px;
+    background-position: 0 0, 0 12px, 12px -12px, -12px 0px;
+  }
+
+  .controls{margin-top:16px;display:flex;flex-direction:column;gap:12px;}
+  .ctl{display:flex;align-items:center;gap:10px;font-size:13px;color:#c9a795;}
+  .ctl > span{width:66px;flex:none;text-align:left;}
+  .ctl input[type=range]{
+    flex:1;-webkit-appearance:none;appearance:none;
+    height:4px;border-radius:2px;background:#4a2a1c;outline:none;
+  }
+  .ctl input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:17px;height:17px;border-radius:50%;
+    background:linear-gradient(180deg,#ff8a3d,#e35f1c);
+    border:1px solid #ffb27a;cursor:pointer;
+    box-shadow:0 2px 8px rgba(255,120,50,.5);
+  }
+  .ctl input[type=range]::-moz-range-thumb{
+    width:17px;height:17px;border-radius:50%;
+    background:linear-gradient(180deg,#ff8a3d,#e35f1c);
+    border:1px solid #ffb27a;cursor:pointer;
+  }
+  .ctl output{
+    width:46px;flex:none;text-align:right;
+    font-variant-numeric:tabular-nums;color:var(--text);font-size:12px;
+  }
+  .ctl select{
+    flex:1;padding:6px 8px;border-radius:8px;border:1px solid #5a3524;
+    background:#241511;color:var(--text);font-family:inherit;font-size:13px;
+    outline:none;cursor:pointer;
+  }
+  .ctl.disabled{opacity:.4;pointer-events:none;}
+
+  .btns{display:flex;gap:12px;margin-top:16px;}
+  .btns + .btns{margin-top:10px;}
+  button{
+    flex:1;padding:13px 16px;border-radius:11px;
+    border:1px solid #5a3524;background:#241511;color:var(--text);
+    font-size:15px;font-family:inherit;cursor:pointer;transition:.18s;
+  }
+  button:hover:not(:disabled){background:#33201a;border-color:#7a4a30;}
+  button.primary{
+    background:linear-gradient(180deg,#ff8a3d,#e35f1c);
+    border-color:#ff8a3d;color:#1a0a03;font-weight:700;
+  }
+  button.primary:hover:not(:disabled){filter:brightness(1.08);}
+  button:disabled{opacity:.45;cursor:default;}
+  .status{min-height:20px;margin-top:12px;font-size:13px;color:#c9a795;}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🍢 图片烧烤摊</h1>
+  <p class="sub">上传图片，自动统一尺寸并烤熟（最多串 3 张）</p>
+
+  <div id="drop" class="drop">
+    <div class="big">🔥</div>
+    <p>点击 或 拖拽图片到这里</p>
+    <p class="hint">透明底会保留 · 成品大小一致 · 最多 3 张</p>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+
+  <div id="stage" class="hidden">
+    <canvas id="canvas" width="400" height="480"></canvas>
+
+    <div class="controls">
+      <label class="ctl">
+        <span>烤制程度</span>
+        <input type="range" id="roastRange" min="0" max="200" value="100">
+        <output id="roastVal">100%</output>
+      </label>
+      <label class="ctl">
+        <span>轮廓焦边</span>
+        <input type="range" id="edgeRange" min="0" max="30" value="0">
+        <output id="edgeVal">0</output>
+      </label>
+      <label class="ctl">
+        <span>热气节奏</span>
+        <input type="range" id="steamRange" min="30" max="300" value="100">
+        <output id="steamVal">1.0×</output>
+      </label>
+      <label class="ctl">
+        <span>成品大小</span>
+        <input type="range" id="sizeRange" min="50" max="150" value="100">
+        <output id="sizeVal">100%</output>
+      </label>
+      <label class="ctl">
+        <span>旋转角度</span>
+        <input type="range" id="rotRange" min="-45" max="45" value="0">
+        <output id="rotVal">0°</output>
+      </label>
+      <label class="ctl">
+        <span>重叠程度</span>
+        <input type="range" id="overlapRange" min="0" max="100" value="0">
+        <output id="overlapVal">0%</output>
+      </label>
+      <label class="ctl">
+        <span>铁盘样式</span>
+        <select id="plateSelect">
+          <option value="none">无</option>
+          <option value="round" selected>圆形铁盘</option>
+          <option value="square">方形铁盘</option>
+          <option value="oval">椭圆铁盘</option>
+        </select>
+      </label>
+      <label class="ctl" id="plateXCtl">
+        <span>铁盘水平</span>
+        <input type="range" id="plateXRange" min="-150" max="150" value="0">
+        <output id="plateXVal">0</output>
+      </label>
+      <label class="ctl" id="plateYCtl">
+        <span>铁盘垂直</span>
+        <input type="range" id="plateYRange" min="-150" max="150" value="0">
+        <output id="plateYVal">0</output>
+      </label>
+    </div>
+
+    <div class="btns">
+      <button id="addBtn">添加一张 (1/3)</button>
+      <button id="removeBtn">移除最后一张</button>
+    </div>
+    <div class="btns">
+      <button id="rechoose">全部换掉</button>
+      <button id="download" class="primary">导出 GIF</button>
+    </div>
+    <p id="status" class="status"></p>
+  </div>
+</div>
+
+<script type="module">
+/* ============ 基础参数 ============ */
+const W = 400, H = 480;
+const IMG_SIZE = 300;
+const SRC_SIZE = 800;
+const MAX_SRC = 4096;
+const MAX_ITEMS = 3;
+
+const canvas     = document.getElementById('canvas');
+const ctx        = canvas.getContext('2d');
+const dropEl     = document.getElementById('drop');
+const fileInput  = document.getElementById('file');
+const stageEl    = document.getElementById('stage');
+const statusEl   = document.getElementById('status');
+const downloadBtn= document.getElementById('download');
+const rechooseBtn= document.getElementById('rechoose');
+const addBtn     = document.getElementById('addBtn');
+const removeBtn  = document.getElementById('removeBtn');
+const roastRange = document.getElementById('roastRange');
+const edgeRange  = document.getElementById('edgeRange');
+const steamRange = document.getElementById('steamRange');
+const sizeRange  = document.getElementById('sizeRange');
+const rotRange   = document.getElementById('rotRange');
+const overlapRange= document.getElementById('overlapRange');
+const plateSelect= document.getElementById('plateSelect');
+const plateXRange= document.getElementById('plateXRange');
+const plateYRange= document.getElementById('plateYRange');
+const roastVal   = document.getElementById('roastVal');
+const edgeVal    = document.getElementById('edgeVal');
+const steamVal   = document.getElementById('steamVal');
+const sizeVal    = document.getElementById('sizeVal');
+const rotVal     = document.getElementById('rotVal');
+const overlapVal = document.getElementById('overlapVal');
+const plateXVal  = document.getElementById('plateXVal');
+const plateYVal  = document.getElementById('plateYVal');
+const plateXCtl  = document.getElementById('plateXCtl');
+const plateYCtl  = document.getElementById('plateYCtl');
+
+let items = [];
+
+let roastStrength  = 1.0;
+let edgeThickness  = 0;
+let steamSpeed     = 1.0;
+let steamDuration  = 4000;
+let phase          = 0;
+let lastTime       = 0;
+
+let scalePct     = 1.0;
+let rotateDeg    = 0;
+let overlapPct   = 0;
+let plateStyle   = 'round';
+let plateOffsetX = 0;
+let plateOffsetY = 0;
+
+let previewActive = false;
+let previewRaf = 0;
+
+/* ============ 小工具 ============ */
+const clamp255 = v => v < 0 ? 0 : v > 255 ? 255 : v;
+const DEG = Math.PI / 180;
+
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ============ 烤熟滤镜 ============ */
+function roastPixels(d, k){
+  for (let i = 0; i < d.length; i += 4){
+    if (d[i + 3] === 0) continue;
+    const r = d[i], g = d[i+1], b = d[i+2];
+    let nr = r * 1.28 + 24;
+    let ng = g * 0.84 + 8;
+    let nb = b * 0.48 - 6;
+    nr = (nr - 128) * 1.20 + 128 + 12;
+    ng = (ng - 128) * 1.14 + 118;
+    nb = (nb - 128) * 1.06 + 92;
+    nr *= 0.95; ng *= 0.91; nb *= 0.86;
+    d[i]   = clamp255(r + (nr - r) * k);
+    d[i+1] = clamp255(g + (ng - g) * k);
+    d[i+2] = clamp255(b + (nb - b) * k);
+  }
+}
+
+/* ============ 焦痕 ============ */
+function drawChar(c, k){
+  if (k <= 0) return;
+  const S = IMG_SIZE;
+  const rnd = mulberry32(20240707);
+  c.save();
+  c.globalCompositeOperation = 'source-atop';
+
+  const edge = c.createRadialGradient(S/2, S/2, S*0.28, S/2, S/2, S*0.78);
+  edge.addColorStop(0,    'rgba(30,12,4,0)');
+  edge.addColorStop(0.55, `rgba(35,14,5,${Math.min(0.5, 0.18*k).toFixed(3)})`);
+  edge.addColorStop(1,    `rgba(18,6,2,${Math.min(0.95, 0.80*k).toFixed(3)})`);
+  c.fillStyle = edge;
+  c.fillRect(0, 0, S, S);
+
+  for (let i = 0; i < 14; i++){
+    const ang = (i / 14) * Math.PI * 2 + rnd() * 0.4;
+    const dist = S * (0.38 + rnd() * 0.10);
+    const x = S/2 + Math.cos(ang) * dist;
+    const y = S/2 + Math.sin(ang) * dist;
+    const rad = S * (0.12 + rnd() * 0.18);
+    const a = Math.min(0.55, (0.10 + rnd() * 0.30) * k);
+    const rg = c.createRadialGradient(x, y, 0, x, y, rad);
+    rg.addColorStop(0,   `rgba(32,13,4,${a.toFixed(3)})`);
+    rg.addColorStop(0.6, `rgba(42,18,7,${(a*0.5).toFixed(3)})`);
+    rg.addColorStop(1,   'rgba(55,25,10,0)');
+    c.fillStyle = rg;
+    c.beginPath(); c.arc(x, y, rad, 0, Math.PI*2); c.fill();
+  }
+
+  for (let i = 0; i < 22; i++){
+    const x = rnd() * S, y = rnd() * S;
+    const rad = 8 + rnd() * 40;
+    const a = Math.min(0.75, (0.08 + rnd() * 0.32) * k);
+    const squash = 0.5 + rnd() * 0.8;
+    const rot = rnd() * Math.PI;
+    c.save();
+    c.translate(x, y); c.rotate(rot); c.scale(1, squash);
+    const rg = c.createRadialGradient(0, 0, 0, 0, 0, rad);
+    rg.addColorStop(0,   `rgba(35,14,5,${a.toFixed(3)})`);
+    rg.addColorStop(0.5, `rgba(48,22,10,${(a*0.6).toFixed(3)})`);
+    rg.addColorStop(1,   'rgba(60,30,12,0)');
+    c.fillStyle = rg;
+    c.beginPath(); c.arc(0, 0, rad, 0, Math.PI*2); c.fill();
+    c.restore();
+  }
+
+  c.lineCap = 'round';
+  for (let i = 0; i < 10; i++){
+    const x = rnd() * S, y = rnd() * S;
+    const len = 10 + rnd() * 35;
+    const ang = rnd() * Math.PI * 2;
+    const a = Math.min(0.5, (0.08 + rnd() * 0.25) * k);
+    c.strokeStyle = `rgba(28,11,3,${a.toFixed(3)})`;
+    c.lineWidth = 1 + rnd() * 2.5;
+    c.beginPath();
+    c.moveTo(x, y);
+    const cx = x + Math.cos(ang) * len * 0.5 + (rnd() - 0.5) * 10;
+    const cy = y + Math.sin(ang) * len * 0.5 + (rnd() - 0.5) * 10;
+    c.quadraticCurveTo(cx, cy, x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    c.stroke();
+  }
+
+  for (let i = 0; i < 75; i++){
+    const x = rnd() * S, y = rnd() * S;
+    const r = 0.5 + rnd() * 4.5;
+    const a = Math.min(0.7, (0.12 + rnd() * 0.45) * k);
+    c.fillStyle = `rgba(22,8,2,${a.toFixed(3)})`;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI*2); c.fill();
+  }
+
+  for (let i = 0; i < 18; i++){
+    const x = rnd() * S, y = rnd() * S;
+    const r = 1 + rnd() * 3;
+    const a = Math.min(0.4, (0.05 + rnd() * 0.2) * k);
+    c.fillStyle = `rgba(255,200,120,${a.toFixed(3)})`;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI*2); c.fill();
+  }
+  c.restore();
+}
+
+/* ============ 轮廓焦边 ============ */
+function addBurntOutline(sourceCanvas, thickness, intensity){
+  const S = IMG_SIZE;
+  const out = document.createElement('canvas');
+  out.width = out.height = S;
+  const oc = out.getContext('2d');
+  oc.drawImage(sourceCanvas, 0, 0);
+
+  if (thickness <= 0 || intensity <= 0) return out;
+
+  // 1. 用多方向偏移生成膨胀蒙版
+  const mask = document.createElement('canvas');
+  mask.width = mask.height = S;
+  const mc = mask.getContext('2d');
+
+  const steps = Math.max(16, Math.min(48, Math.ceil(thickness * 2)));
+  for (let i = 0; i < steps; i++){
+    const ang = (i / steps) * Math.PI * 2;
+    const dx = Math.cos(ang) * thickness;
+    const dy = Math.sin(ang) * thickness;
+    mc.drawImage(sourceCanvas, dx, dy);
+  }
+  mc.drawImage(sourceCanvas, 0, 0);
+
+  // 2. 减去原区域，只留外扩环
+  mc.globalCompositeOperation = 'destination-out';
+  mc.drawImage(sourceCanvas, 0, 0);
+  mc.globalCompositeOperation = 'source-over';
+
+  // 3. 环上填充焦黑色（source-in 只作用在已有 alpha 上）
+  mc.globalCompositeOperation = 'source-in';
+  mc.fillStyle = '#140502';
+  mc.fillRect(0, 0, S, S);
+
+  // 4. 在环上叠加焦糊纹理（source-atop 只画在环上）
+  mc.globalCompositeOperation = 'source-atop';
+  const rnd = mulberry32(9988);
+  for (let i = 0; i < 50; i++){
+    const x = rnd() * S, y = rnd() * S;
+    const rad = 2 + rnd() * 10;
+    const a = 0.2 + rnd() * 0.5;
+    const g = mc.createRadialGradient(x, y, 0, x, y, rad);
+    if (rnd() < 0.3){
+      g.addColorStop(0, `rgba(90,45,18,${a.toFixed(3)})`);
+      g.addColorStop(1, 'rgba(60,30,12,0)');
+    } else {
+      g.addColorStop(0, `rgba(8,2,0,${a.toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+    }
+    mc.fillStyle = g;
+    mc.beginPath(); mc.arc(x, y, rad, 0, Math.PI*2); mc.fill();
+  }
+
+  // 5. 焦黄高光点缀
+  for (let i = 0; i < 25; i++){
+    const x = rnd() * S, y = rnd() * S;
+    const rad = 1 + rnd() * 4;
+    const a = 0.10 + rnd() * 0.30;
+    mc.fillStyle = `rgba(200,120,50,${a.toFixed(3)})`;
+    mc.beginPath(); mc.arc(x, y, rad, 0, Math.PI*2); mc.fill();
+  }
+
+  mc.globalCompositeOperation = 'source-over';
+
+  // 6. 用 intensity 控制整体强度
+  oc.globalAlpha = Math.min(1, intensity);
+  oc.drawImage(mask, 0, 0);
+  oc.globalAlpha = 1;
+
+  return out;
+}
+
+/* ============ 为单张图片生成烤熟版本 ============ */
+function buildRoastedFor(item){
+  const S = IMG_SIZE;
+
+  // 第一步：滤镜 + 焦痕
+  const base = document.createElement('canvas');
+  base.width = base.height = S;
+  const bc = base.getContext('2d');
+  const id = new ImageData(
+    new Uint8ClampedArray(item.originalData.data),
+    S, S
+  );
+  roastPixels(id.data, roastStrength);
+  bc.putImageData(id, 0, 0);
+  drawChar(bc, roastStrength);
+
+  // 第二步：轮廓焦边
+  if (edgeThickness > 0 && roastStrength > 0){
+    item.foodCanvas = addBurntOutline(base, edgeThickness, Math.min(1, roastStrength));
+  } else {
+    item.foodCanvas = base;
+  }
+}
+
+function rebuildAll(){
+  for (const item of items) buildRoastedFor(item);
+}
+
+let rebuildRaf = 0;
+function scheduleRebuild(){
+  if (rebuildRaf) return;
+  rebuildRaf = requestAnimationFrame(() => {
+    rebuildRaf = 0;
+    rebuildAll();
+  });
+}
+
+/* ============ 统一规范化图片 ============ */
+function normalizeImage(img){
+  let src = img;
+  if (img.width > MAX_SRC || img.height > MAX_SRC){
+    const k = Math.min(MAX_SRC / img.width, MAX_SRC / img.height);
+    const tmp = document.createElement('canvas');
+    tmp.width  = Math.max(1, Math.round(img.width  * k));
+    tmp.height = Math.max(1, Math.round(img.height * k));
+    const tc = tmp.getContext('2d');
+    tc.imageSmoothingEnabled = true;
+    tc.imageSmoothingQuality = 'high';
+    tc.drawImage(img, 0, 0, tmp.width, tmp.height);
+    src = tmp;
+  }
+
+  const norm = document.createElement('canvas');
+  norm.width = norm.height = SRC_SIZE;
+  const nc = norm.getContext('2d', { willReadFrequently: true });
+  nc.imageSmoothingEnabled = true;
+  nc.imageSmoothingQuality = 'high';
+  const s = Math.min(src.width, src.height);
+  nc.drawImage(
+    src,
+    (src.width  - s) / 2, (src.height - s) / 2, s, s,
+    0, 0, SRC_SIZE, SRC_SIZE
+  );
+
+  const off = document.createElement('canvas');
+  off.width = off.height = IMG_SIZE;
+  const c = off.getContext('2d', { willReadFrequently: true });
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(norm, 0, 0, SRC_SIZE, SRC_SIZE, 0, 0, IMG_SIZE, IMG_SIZE);
+
+  return c.getImageData(0, 0, IMG_SIZE, IMG_SIZE);
+}
+
+/* ============ 布局计算（含重叠） ============ */
+function computeLayout(){
+  const n = items.length;
+  if (n === 0) return null;
+
+  const MAX_TOTAL_H = 370;
+  const MAX_SLOT_H  = 300;
+  const MAX_OVERLAP_RATIO = 0.6;
+
+  const r = (overlapPct / 100) * MAX_OVERLAP_RATIO;
+  const factor = Math.max(0.4, n - r * (n - 1));
+  const slotH = Math.min(MAX_SLOT_H, MAX_TOTAL_H / factor);
+
+  const overlap = slotH * r;
+  const step = slotH - overlap;
+  const totalH = slotH + (n - 1) * step;
+  const startY = (H - totalH) / 2;
+  const cx = W / 2;
+
+  return { n, slotH, step, overlap, totalH, startY, cx };
+}
+
+/* ============ 热气粒子 ============ */
+const STEAM = (() => {
+  const rnd = mulberry32(7788);
+  const arr = [];
+  for (let i = 0; i < 10; i++){
+    arr.push({
+      x: 0.18 + rnd() * 0.64,
+      phase: rnd(),
+      r: 24 + rnd() * 26,
+      wob: rnd() * Math.PI * 2,
+      drift: (rnd() - 0.5) * 50
+    });
+  }
+  return arr;
+})();
+
+function drawSteam(c, t, L){
+  if (!L) return;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const areaLeft = L.cx - L.slotH / 2;
+  const areaW = L.slotH;
+  const areaTop = L.startY;
+  const areaH = L.totalH;
+
+  for (const p of STEAM){
+    const ph = (t + p.phase) % 1;
+    const a = Math.pow(Math.sin(ph * Math.PI), 1.4) * 0.40;
+    if (a < 0.005) continue;
+
+    const px = areaLeft + p.x * areaW
+             + Math.sin(ph * 5.2 + p.wob) * 20
+             + p.drift * ph;
+    const py = areaTop + areaH * 0.30 - ph * 250;
+    const rad = p.r * (0.55 + ph * 1.7);
+
+    const rg = c.createRadialGradient(px, py, 0, px, py, rad);
+    rg.addColorStop(0,    `rgba(255,245,230,${a.toFixed(3)})`);
+    rg.addColorStop(0.45, `rgba(235,225,215,${(a*0.4).toFixed(3)})`);
+    rg.addColorStop(1,    'rgba(220,215,210,0)');
+    c.fillStyle = rg;
+    c.beginPath(); c.arc(px, py, rad, 0, Math.PI*2); c.fill();
+  }
+  c.restore();
+}
+
+/* ============ 铁盘（含位置偏移） ============ */
+function drawPlate(c, style, L){
+  if (style === 'none' || !L) return;
+  const cx = L.cx + plateOffsetX;
+  const cy = L.startY + L.totalH * 0.75 + plateOffsetY;
+  const baseW = 320;
+  const baseH = 160;
+
+  if (style === 'round'){
+    const r = baseW * 0.52;
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.6)';
+    c.shadowBlur = 22; c.shadowOffsetY = 8;
+    c.fillStyle = '#1a1a1a';
+    c.beginPath();
+    c.ellipse(cx, cy + 6, r, baseH * 0.52, 0, 0, Math.PI*2);
+    c.fill();
+    c.restore();
+
+    const g = c.createRadialGradient(cx - r*0.3, cy - baseH*0.2, 10, cx, cy, r);
+    g.addColorStop(0,   '#6a6a6a');
+    g.addColorStop(0.6, '#3a3a3a');
+    g.addColorStop(1,   '#1a1a1a');
+    c.fillStyle = g;
+    c.beginPath();
+    c.ellipse(cx, cy, r, baseH * 0.50, 0, 0, Math.PI*2);
+    c.fill();
+
+    c.strokeStyle = 'rgba(200,200,200,0.35)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.ellipse(cx, cy, r * 0.95, baseH * 0.47, 0, 0, Math.PI*2);
+    c.stroke();
+
+    c.strokeStyle = 'rgba(120,120,120,0.25)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.ellipse(cx, cy, r * 0.7, baseH * 0.35, 0, 0, Math.PI*2);
+    c.stroke();
+  }
+
+  if (style === 'square'){
+    const w = baseW * 0.9;
+    const h = baseH * 0.9;
+    const x = cx - w/2;
+    const y = cy - h/2;
+
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.6)';
+    c.shadowBlur = 22; c.shadowOffsetY = 8;
+    c.fillStyle = '#1a1a1a';
+    roundRect(c, x, y + 6, w, h, 12);
+    c.fill();
+    c.restore();
+
+    const g = c.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0,   '#5a5a5a');
+    g.addColorStop(0.5, '#3a3a3a');
+    g.addColorStop(1,   '#1a1a1a');
+    c.fillStyle = g;
+    roundRect(c, x, y, w, h, 12);
+    c.fill();
+
+    c.strokeStyle = 'rgba(200,200,200,0.35)';
+    c.lineWidth = 2;
+    roundRect(c, x + 4, y + 4, w - 8, h - 8, 8);
+    c.stroke();
+
+    c.strokeStyle = 'rgba(120,120,120,0.25)';
+    c.lineWidth = 1;
+    roundRect(c, x + w*0.15, y + h*0.15, w*0.7, h*0.7, 6);
+    c.stroke();
+  }
+
+  if (style === 'oval'){
+    const rx = baseW * 0.58;
+    const ry = baseH * 0.55;
+
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.6)';
+    c.shadowBlur = 22; c.shadowOffsetY = 8;
+    c.fillStyle = '#1a1a1a';
+    c.beginPath();
+    c.ellipse(cx, cy + 6, rx, ry, 0, 0, Math.PI*2);
+    c.fill();
+    c.restore();
+
+    const g = c.createRadialGradient(cx - rx*0.25, cy - ry*0.3, 10, cx, cy, rx);
+    g.addColorStop(0,   '#6a6a6a');
+    g.addColorStop(0.6, '#3a3a3a');
+    g.addColorStop(1,   '#1a1a1a');
+    c.fillStyle = g;
+    c.beginPath();
+    c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
+    c.fill();
+
+    c.strokeStyle = 'rgba(200,200,200,0.35)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.ellipse(cx, cy, rx * 0.94, ry * 0.88, 0, 0, Math.PI*2);
+    c.stroke();
+
+    c.strokeStyle = 'rgba(120,120,120,0.25)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.ellipse(cx, cy, rx * 0.68, ry * 0.6, 0, 0, Math.PI*2);
+    c.stroke();
+  }
+}
+
+function roundRect(c, x, y, w, h, r){
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.lineTo(x + w - r, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + r);
+  c.lineTo(x + w, y + h - r);
+  c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  c.lineTo(x + r, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - r);
+  c.lineTo(x, y + r);
+  c.quadraticCurveTo(x, y, x + r, y);
+  c.closePath();
+}
+
+/* ============ 竹签 ============ */
+function drawStick(c, L){
+  const stickW = 11;
+  const stickX = L.cx - stickW / 2;
+  const stickTop = L.startY - 46;
+  const stickBot = L.startY + L.totalH + 52;
+  const tipLen = 22;
+
+  const g = c.createLinearGradient(stickX, 0, stickX + stickW, 0);
+  g.addColorStop(0,    '#7a4a26');
+  g.addColorStop(0.28, '#e8bd85');
+  g.addColorStop(0.52, '#d29b60');
+  g.addColorStop(1,    '#6b3f1f');
+
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(stickX, stickBot);
+  c.lineTo(stickX, stickTop + tipLen);
+  c.lineTo(stickX + stickW, stickTop + tipLen);
+  c.lineTo(stickX + stickW, stickBot);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = '#e8bd85';
+  c.beginPath();
+  c.moveTo(stickX - 1, stickTop + tipLen + 2);
+  c.lineTo(L.cx, stickTop);
+  c.lineTo(stickX + stickW + 1, stickTop + tipLen + 2);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = 'rgba(120,70,35,0.45)';
+  c.beginPath();
+  c.moveTo(stickX + stickW - 2, stickTop + tipLen + 2);
+  c.lineTo(L.cx, stickTop);
+  c.lineTo(L.cx, stickTop + 4);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = '#c99a5f';
+  c.beginPath();
+  c.ellipse(L.cx, stickBot, stickW / 2, 3, 0, 0, Math.PI * 2);
+  c.fill();
+
+  c.strokeStyle = 'rgba(90,55,25,0.30)';
+  c.lineWidth = 1;
+  for (let i = 0; i < 3; i++){
+    const dx = stickX + 3 + i * 3;
+    c.beginPath();
+    c.moveTo(dx, stickTop + tipLen + 14);
+    c.lineTo(dx + (i % 2 ? 1.5 : -1.5), stickBot - 6);
+    c.stroke();
+  }
+}
+
+/* ============ 渲染一帧 ============ */
+function renderFrame(c, t){
+  c.clearRect(0, 0, W, H);
+
+  const L = computeLayout();
+  if (!L) return;
+
+  drawPlate(c, plateStyle, L);
+
+  c.save();
+  const centerX = L.cx;
+  const centerY = L.startY + L.totalH / 2;
+  c.translate(centerX, centerY);
+  c.rotate(rotateDeg * DEG);
+  c.scale(scalePct, scalePct);
+  c.translate(-centerX, -centerY);
+
+  drawStick(c, L);
+
+  for (let i = L.n - 1; i >= 0; i--){
+    const y = L.startY + i * L.step;
+    const x = L.cx - L.slotH / 2;
+    const item = items[i];
+    if (!item || !item.foodCanvas) continue;
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.45)';
+    c.shadowBlur = 14;
+    c.shadowOffsetY = 4;
+    c.drawImage(item.foodCanvas, x, y, L.slotH, L.slotH);
+    c.restore();
+  }
+
+  c.restore();
+
+  drawSteam(c, t, L);
+}
+
+/* ============ 预览控制 ============ */
+function startPreview(){
+  if (previewActive) return;
+  previewActive = true;
+  lastTime = performance.now();
+  const loop = now => {
+    if (!previewActive) return;
+    const dt = now - lastTime;
+    lastTime = now;
+    phase = (phase + dt / steamDuration) % 1;
+    renderFrame(ctx, phase);
+    previewRaf = requestAnimationFrame(loop);
+  };
+  previewRaf = requestAnimationFrame(loop);
+}
+
+function stopPreview(){
+  previewActive = false;
+  if (previewRaf) cancelAnimationFrame(previewRaf);
+  previewRaf = 0;
+}
+
+/* ============ UI 更新 ============ */
+function updateUI(){
+  const n = items.length;
+  addBtn.disabled = n >= MAX_ITEMS;
+  addBtn.textContent = `添加一张 (${n}/${MAX_ITEMS})`;
+  removeBtn.disabled = n <= 1;
+}
+
+function updatePlateControls(){
+  const disabled = plateStyle === 'none';
+  plateXCtl.classList.toggle('disabled', disabled);
+  plateYCtl.classList.toggle('disabled', disabled);
+}
+
+/* ============ 文件加载 ============ */
+function loadImage(file){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('load')); };
+    img.src = url;
+  });
+}
+
+async function handleFile(file){
+  if (!file || !file.type.startsWith('image/')){
+    statusEl.textContent = '请上传图片文件';
+    return;
+  }
+  if (items.length >= MAX_ITEMS){
+    statusEl.textContent = `最多 ${MAX_ITEMS} 张`;
+    return;
+  }
+
+  try {
+    const img = await loadImage(file);
+    const od = normalizeImage(img);
+    const item = { originalData: od, foodCanvas: null };
+    buildRoastedFor(item);
+    items.push(item);
+
+    if (items.length === 1){
+      dropEl.classList.add('hidden');
+      stageEl.classList.remove('hidden');
+      startPreview();
+    }
+    updateUI();
+    statusEl.textContent = '';
+  } catch (err){
+    statusEl.textContent = '图片加载失败，换一张试试';
+  }
+}
+
+/* ============ 事件绑定 ============ */
+dropEl.addEventListener('click', () => fileInput.click());
+dropEl.addEventListener('dragover', e => { e.preventDefault(); dropEl.classList.add('over'); });
+dropEl.addEventListener('dragleave', () => dropEl.classList.remove('over'));
+dropEl.addEventListener('drop', e => {
+  e.preventDefault();
+  dropEl.classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+
+stageEl.addEventListener('dragover', e => e.preventDefault());
+stageEl.addEventListener('drop', e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+
+fileInput.addEventListener('change', e => {
+  const f = e.target.files[0];
+  fileInput.value = '';
+  if (f) handleFile(f);
+});
+
+addBtn.addEventListener('click', () => {
+  if (items.length >= MAX_ITEMS) return;
+  fileInput.click();
+});
+
+removeBtn.addEventListener('click', () => {
+  if (items.length <= 1) return;
+  items.pop();
+  updateUI();
+  statusEl.textContent = '';
+});
+
+rechooseBtn.addEventListener('click', () => {
+  stopPreview();
+  items = [];
+  stageEl.classList.add('hidden');
+  dropEl.classList.remove('hidden');
+  statusEl.textContent = '';
+});
+
+/* ============ 滑块事件 ============ */
+roastRange.addEventListener('input', () => {
+  roastStrength = roastRange.value / 100;
+  roastVal.textContent = roastRange.value + '%';
+  scheduleRebuild();
+});
+
+edgeRange.addEventListener('input', () => {
+  edgeThickness = parseInt(edgeRange.value, 10);
+  edgeVal.textContent = edgeThickness;
+  scheduleRebuild();
+});
+
+steamRange.addEventListener('input', () => {
+  steamSpeed = steamRange.value / 100;
+  steamDuration = 4000 / steamSpeed;
+  steamVal.textContent = steamSpeed.toFixed(1) + '×';
+});
+
+sizeRange.addEventListener('input', () => {
+  scalePct = sizeRange.value / 100;
+  sizeVal.textContent = sizeRange.value + '%';
+});
+
+rotRange.addEventListener('input', () => {
+  rotateDeg = parseInt(rotRange.value, 10);
+  rotVal.textContent = rotateDeg + '°';
+});
+
+overlapRange.addEventListener('input', () => {
+  overlapPct = parseInt(overlapRange.value, 10);
+  overlapVal.textContent = overlapPct + '%';
+});
+
+plateSelect.addEventListener('change', () => {
+  plateStyle = plateSelect.value;
+  updatePlateControls();
+});
+
+plateXRange.addEventListener('input', () => {
+  plateOffsetX = parseInt(plateXRange.value, 10);
+  plateXVal.textContent = plateOffsetX;
+});
+
+plateYRange.addEventListener('input', () => {
+  plateOffsetY = parseInt(plateYRange.value, 10);
+  plateYVal.textContent = plateOffsetY;
+});
+
+/* ============ GIF 编码器 ============ */
+let gifencMod = null;
+async function loadGifenc(){
+  if (!gifencMod){
+    gifencMod = await import('https://cdn.jsdelivr.net/npm/gifenc@1/+esm');
+  }
+  return gifencMod;
+}
+
+/* ============ 导出 GIF ============ */
+const FRAMES = 24;
+
+async function exportGif(){
+  if (items.length === 0){
+    statusEl.textContent = '先添加图片吧';
+    return;
+  }
+  downloadBtn.disabled = true;
+  statusEl.textContent = '正在加载编码器…';
+
+  try {
+    const { GIFEncoder, quantize, applyPalette } = await loadGifenc();
+
+    const off = document.createElement('canvas');
+    off.width = W; off.height = H;
+    const octx = off.getContext('2d', { willReadFrequently: true });
+
+    const cs = Math.max(2, Math.round(steamDuration / FRAMES / 10));
+    const delayMs = cs * 10;
+
+    const gif = GIFEncoder();
+
+    for (let i = 0; i < FRAMES; i++){
+      statusEl.textContent = `正在烧烤… ${i + 1}/${FRAMES}`;
+      await new Promise(r => setTimeout(r, 0));
+
+      renderFrame(octx, i / FRAMES);
+
+      const imgData = octx.getImageData(0, 0, W, H);
+      const data = imgData.data;
+
+      let hasAlpha = false;
+      for (let p = 3; p < data.length; p += 4){
+        if (data[p] < 128){ hasAlpha = true; break; }
+      }
+
+      let palette, index;
+      if (hasAlpha){
+        palette = quantize(data, 256, { format: 'rgba4444', oneBitAlpha: true });
+        index = applyPalette(data, palette, 'rgba4444');
+      } else {
+        palette = quantize(data, 256);
+        index = applyPalette(data, palette);
+      }
+
+      const frameOpts = { palette, delay: delayMs, repeat: 0 };
+
+      if (hasAlpha){
+        let ti = -1;
+        for (let p = 0, q = 0; p < data.length; p += 4, q++){
+          if (data[p + 3] < 128){ ti = index[q]; break; }
+        }
+        if (ti >= 0){
+          frameOpts.transparent = true;
+          frameOpts.transparentIndex = ti;
+          frameOpts.dispose = 2;
+        }
+      }
+
+      gif.writeFrame(index, W, H, frameOpts);
+    }
+
+    statusEl.textContent = '正在打包 GIF…';
+    await new Promise(r => setTimeout(r, 0));
+    gif.finish();
+
+    const blob = new Blob([gif.bytes()], { type: 'image/gif' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bbq.gif';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+    statusEl.textContent =
+      `完成！${(blob.size / 1024 / 1024).toFixed(2)} MB · ${(FRAMES * delayMs / 1000).toFixed(1)}s / 圈`;
+  } catch (err){
+    console.error(err);
+    statusEl.textContent =
+      '导出失败：' + err.message +
+      '（本地双击打开请改用本地服务器或部署 GitHub Pages）';
+  } finally {
+    downloadBtn.disabled = false;
+  }
+}
+
+downloadBtn.addEventListener('click', exportGif);
+
+updatePlateControls();
+</script>
+</body>
+</html>
